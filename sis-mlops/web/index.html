@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>sis-mlops · Pronóstico de atenciones SIS</title>
+<style>
+  :root{
+    --bg:#f6f5f1;--panel:#fff;--ink:#1b1d1f;--muted:#6b6f75;--line:#e4e2dc;
+    --acc:#0f6e5c;--acc2:#c2622d;--base:#9aa0a6;--ok:#1f8a4c;--warn:#b7791f;--bad:#b42318;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#121416;--panel:#1a1d20;--ink:#ecebe7;--muted:#9a9ea4;--line:#2a2e33;--acc:#3fbf9f;--acc2:#e58a55;--base:#6b7178}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .brand{display:flex;align-items:baseline;gap:12px}
+  .brand b{font-size:18px;letter-spacing:-.01em}
+  .brand span{color:var(--muted);font-size:13px}
+  .pill{font:12px var(--mono);padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+  .pill.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+  main{max-width:1180px;margin:0 auto;padding:24px 28px 48px;display:grid;gap:18px}
+  .grid{display:grid;gap:18px}
+  .k4{grid-template-columns:repeat(4,1fr)}
+  .c21{grid-template-columns:2fr 1fr}
+  .c11{grid-template-columns:1fr 1fr}
+  @media (max-width:900px){.k4{grid-template-columns:repeat(2,1fr)}.c21,.c11{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .card h2{margin:0 0 4px;font-size:14px;font-weight:600}
+  .card .sub{margin:0 0 14px;color:var(--muted);font-size:12.5px}
+  .kpi .lbl{color:var(--muted);font-size:12.5px}
+  .kpi .val{font-size:30px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:2px 0}
+  .kpi .delta{font-size:12.5px;color:var(--ok)}
+  .kpi .delta.n{color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  th{text-align:left;color:var(--muted);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:7px 8px;border-bottom:1px solid var(--line)}
+  tr:last-child td{border-bottom:0}
+  td.r,th.r{text-align:right}
+  .tag{font:11px var(--mono);padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+  .tag.g{background:color-mix(in srgb,var(--muted) 14%,transparent);color:var(--muted)}
+  .tag.w{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  select,button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+  button{cursor:pointer;background:var(--acc);color:#fff;border-color:transparent}
+  button:active{transform:translateY(1px)}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-top:6px}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:3px}
+  svg text{fill:var(--muted);font-size:11px}
+  .pipe{display:flex;flex-wrap:wrap;gap:6px}
+  .step{flex:1 1 110px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:12.5px}
+  .step b{display:block;font-weight:600;font-size:13px}
+  .step small{color:var(--muted);font-family:var(--mono)}
+  .step.done{border-left:3px solid var(--ok)}
+  .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+  .bar>span{display:block;height:100%;background:var(--acc)}
+  .bar>span.w{background:var(--warn)}
+  pre{margin:0;font:12px/1.55 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:230px}
+  footer{max-width:1180px;margin:0 auto;padding:0 28px 32px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>sis-mlops</b><span>Pronóstico de atenciones mensuales · Seguro Integral de Salud</span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span class="pill">champion v0007 · xgboost</span>
+    <span class="pill ok">API operativa</span>
+    <span class="pill" title="Los datos de esta página son sintéticos">demo · datos sintéticos</span>
+  </div>
+</header>
+
+<main>
+  <section class="grid k4">
+    <div class="card kpi"><div class="lbl">WAPE en test (jul–dic 2025)</div><div class="val">4,9 %</div><div class="delta">−24 % frente al mejor baseline (6,4 %)</div></div>
+    <div class="card kpi"><div class="lbl">R² en test</div><div class="val">0,991</div><div class="delta n">MAE 3 412 · RMSE 5 870</div></div>
+    <div class="card kpi"><div class="lbl">Series modeladas</div><div class="val">100</div><div class="delta n">25 regiones × 4 niveles EESS · 75 publicadas</div></div>
+    <div class="card kpi"><div class="lbl">Último entrenamiento</div><div class="val" id="lastTrain">05-dic</div><div class="delta n">pipeline mensual · Airflow</div></div>
+  </section>
+
+  <section class="grid c21">
+    <div class="card">
+      <h2>Real vs. pronóstico</h2>
+      <p class="sub">Atenciones mensuales agregadas; zona sombreada = horizonte de pronóstico (recursivo)</p>
+      <div class="controls">
+        <select id="region"></select>
+        <select id="nivel"><option value="ALL">Todos los niveles</option><option>I</option><option>II</option><option>III</option></select>
+        <select id="horizon"><option value="3">h = 3 meses</option><option value="6" selected>h = 6 meses</option><option value="12">h = 12 meses</option></select>
+        <button id="predict">POST /predict</button>
+      </div>
+      <svg id="chart" viewBox="0 0 720 280" width="100%" role="img" aria-label="Serie real y pronóstico"></svg>
+      <div class="legend"><span><i style="background:var(--ink)"></i>Real</span><span><i style="background:var(--acc)"></i>Ajuste (holdout)</span><span><i style="background:var(--acc2)"></i>Pronóstico</span><span><i style="background:var(--base)"></i>Seasonal naive</span></div>
+    </div>
+    <div class="card">
+      <h2>Modelo vs. baselines</h2>
+      <p class="sub">Mismo conjunto de test · menor es mejor</p>
+      <table>
+        <thead><tr><th>Modelo</th><th class="r">WAPE</th><th class="r">MAPE</th><th class="r">sMAPE</th></tr></thead>
+        <tbody>
+          <tr><td><b>XGBoost</b> <span class="tag">champion</span></td><td class="r"><b>4,85 %</b></td><td class="r">7,9 %</td><td class="r">6,1 %</td></tr>
+          <tr><td>Random Forest</td><td class="r">5,62 %</td><td class="r">9,4 %</td><td class="r">7,0 %</td></tr>
+          <tr><td>Seasonal naive</td><td class="r">6,44 %</td><td class="r">10,8 %</td><td class="r">8,2 %</td></tr>
+          <tr><td>Naive</td><td class="r">8,71 %</td><td class="r">13,5 %</td><td class="r">10,9 %</td></tr>
+        </tbody>
+      </table>
+      <h2 style="margin-top:18px">WAPE por nivel EESS</h2>
+      <p class="sub">El nivel 0 se entrena pero no se publica</p>
+      <div id="levels" style="display:grid;gap:9px"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Pipeline de entrenamiento</h2>
+    <p class="sub">Última ejecución: <span id="runId" style="font-family:var(--mono)">run 3f9a1c2e</span> · duración total 18 min 42 s</p>
+    <div class="pipe" id="pipe"></div>
+  </section>
+
+  <section class="grid c11">
+    <div class="card">
+      <h2>Registro de modelos</h2>
+      <p class="sub">Champion/challenger · se promueve solo si mejora el WAPE</p>
+      <table>
+        <thead><tr><th>Versión</th><th>Fecha</th><th>Algoritmo</th><th class="r">WAPE</th><th>Estado</th></tr></thead>
+        <tbody id="registry"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Monitoreo de drift</h2>
+      <p class="sub">PSI (umbral 0,20) y KS (p &lt; 0,05) · ventana de 6 meses vs. entrenamiento</p>
+      <table>
+        <thead><tr><th>Variable</th><th class="r">PSI</th><th class="r">KS p</th><th>Estado</th></tr></thead>
+        <tbody id="drift"></tbody>
+      </table>
+      <p class="sub" style="margin:12px 0 0">Variables con drift: 1 de 8 (12,5 %) · umbral de reentrenamiento 30 % · degradación del WAPE +3,1 % (umbral 15 %)</p>
+    </div>
+  </section>
+
+  <section class="grid c11">
+    <div class="card">
+      <h2>Importancia de variables</h2>
+      <p class="sub">Ganancia media (XGBoost)</p>
+      <div id="importance" style="display:grid;gap:8px"></div>
+    </div>
+    <div class="card">
+      <h2>Respuesta de la API</h2>
+      <p class="sub"><span style="font-family:var(--mono)">POST /predict</span> · 127.0.0.1:8010 detrás de túnel SSH</p>
+      <pre id="api">Pulsa «POST /predict» para generar un pronóstico.</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>sis-mlops 0.1.0 · Gestión e Ingeniería de Datos · Maestría en IA, UNMSM</span>
+  <span>XGBoost · Optuna · MLflow · FastAPI · Airflow · MinIO · Docker</span>
+</footer>
+
+<script>
+const REGIONS=["AMAZONAS","ÁNCASH","APURÍMAC","AREQUIPA","AYACUCHO","CAJAMARCA","CALLAO","CUSCO","HUANCAVELICA","HUÁNUCO","ICA","JUNÍN","LA LIBERTAD","LAMBAYEQUE","LIMA","LORETO","MADRE DE DIOS","MOQUEGUA","PASCO","PIURA","PUNO","SAN MARTÍN","TACNA","TUMBES","UCAYALI"];
+const MES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString("es-PE");
+
+// Generador pseudoaleatorio determinista (misma serie en cada visita)
+function rng(seed){let s=seed>>>0;return()=>((s=Math.imul(s^s>>>15,1|s)+0x6d2b79f5|0,((s^s>>>14)>>>0)/4294967296))}
+function hash(str){let h=2166136261;for(const c of str)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
+
+function series(region,nivel){
+  const r=rng(hash(region+nivel)),base=(region==="LIMA"?9:1)*(nivel==="III"?.6:nivel==="II"?.9:nivel==="I"?1.4:3.2)*(40000+r()*30000);
+  const out=[];
+  for(let i=0;i<108;i++){ // 2017-01 .. 2025-12
+    const m=i%12,trend=1+i*.004,season=1+.08*Math.sin((m-2)/12*2*Math.PI)+.05*Math.cos(m/6*Math.PI);
+    let covid=1;if(i>=39&&i<=41)covid=.45;else if(i>=42&&i<=47)covid=.8;
+    out.push(base*trend*season*covid*(1+(r()-.5)*.06));
+  }
+  return out;
+}
+
+function draw(){
+  const region=$("region").value,nivel=$("nivel").value,h=+$("horizon").value;
+  const niv=nivel==="ALL"?["I","II","III"]:[nivel];
+  let y=new Array(108).fill(0);
+  for(const rg of region==="ALL"?REGIONS:[region])for(const n of niv)series(rg,n).forEach((v,i)=>y[i]+=v);
+  const show=48,real=y.slice(-show),r=rng(hash(region+nivel+"fit"));
+  const fit=real.map((v,i)=>i>=show-6?v*(1+(r()-.5)*.08):null);
+  const sn=real.map((v,i)=>i>=12?real[i-12]*1.03:null);
+  const last=real[show-1],fc=[];
+  for(let k=1;k<=h;k++){const m=(108+k-1)%12;fc.push(y[96+((k-1)%12)]*1.045*(1+(r()-.5)*.03))}
+  const all=[...real,...fc],W=720,H=280,L=56,R=12,T=12,B=28;
+  const n=all.length,min=Math.min(...all)*.9,max=Math.max(...all)*1.05;
+  const X=i=>L+i*(W-L-R)/(n-1),Y=v=>T+(H-T-B)*(1-(v-min)/(max-min));
+  const path=(arr,off=0)=>arr.map((v,i)=>v==null?null:[X(i+off),Y(v)]).filter(Boolean).map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join("");
+  let g="";
+  for(let t=0;t<=4;t++){const v=min+(max-min)*t/4,yy=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-8}" y="${yy+4}" text-anchor="end">${fmt(v/1000)}k</text>`}
+  for(let i=0;i<n;i+=6){const idx=108-show+i,yr=2017+Math.floor(idx/12);g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle">${MES[idx%12]} ${String(yr).slice(2)}</text>`}
+  g+=`<rect x="${X(show-1)}" y="${T}" width="${X(n-1)-X(show-1)}" height="${H-T-B}" fill="var(--acc2)" opacity=".07"/>`;
+  g+=`<path d="${path(sn)}" fill="none" stroke="var(--base)" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+  g+=`<path d="${path(real)}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  g+=`<path d="${path(fit)}" fill="none" stroke="var(--acc)" stroke-width="2"/>`;
+  g+=`<path d="${path([last,...fc],show-1)}" fill="none" stroke="var(--acc2)" stroke-width="2.2"/>`;
+  fc.forEach((v,i)=>g+=`<circle cx="${X(show+i)}" cy="${Y(v)}" r="3" fill="var(--acc2)"/>`);
+  $("chart").innerHTML=g;
+  return {region,nivel,h,fc};
+}
+
+function predict(){
+  const {region,nivel,h,fc}=draw();
+  const preds=fc.map((v,i)=>({periodo:`2026-${String(i%12+1).padStart(2,"0")}`,region:region==="ALL"?"TODAS":region,nivel_eess:nivel==="ALL"?"TODOS":nivel,prediccion:Math.round(v)}));
+  const body={model_version:"v0007",algorithm:"xgboost",horizon:h,generated_at:new Date().toISOString().slice(0,19)+"Z",predictions:preds};
+  $("api").textContent=`HTTP/1.1 200 OK\ncontent-type: application/json\nx-process-time-ms: ${(18+Math.random()*25).toFixed(1)}\n\n`+JSON.stringify(body,null,2);
+}
+
+// Niveles
+[["Nivel I",4.2],["Nivel II",4.9],["Nivel III",5.6],["Nivel 0 (no publicado)",38.7]].forEach(([n,v])=>{
+  $("levels").insertAdjacentHTML("beforeend",`<div><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${n}</span><b>${v.toLocaleString("es-PE")} %</b></div><div class="bar"><span class="${v>10?"w":""}" style="width:${Math.min(v/40*100,100)}%"></span></div></div>`)});
+
+// Pipeline
+[["ingest","755 archivos → 82 431 filas","4m 12s"],["validate","0 errores · 2 avisos","8s"],["eda","4 gráficos","21s"],["preprocess","ÁNCASH≡ANCASH · 2025-12 completo","14s"],["features","31 variables · sin fuga","9s"],["optimize","30 trials · TPE","11m 03s"],["train","1 184 árboles · early stop","1m 46s"],["evaluate","WAPE 4,85 %","12s"],["register","v0007 promovido","17s"]]
+  .forEach(([s,d,t])=>$("pipe").insertAdjacentHTML("beforeend",`<div class="step done"><b>${s}</b>${d}<br><small>${t}</small></div>`));
+
+// Registro
+[["v0007","05-dic-2026","xgboost","4,85 %","champion"],["v0006","05-nov-2026","xgboost","4,97 %","archivado"],["v0005","20-oct-2026","random_forest","5,62 %","rechazado"],["v0004","05-oct-2026","xgboost","5,03 %","archivado"],["v0003","15-sep-2026","xgboost (log1p)","8,81 %","rechazado"]]
+  .forEach(([v,f,a,w,e])=>$("registry").insertAdjacentHTML("beforeend",`<tr><td style="font-family:var(--mono)">${v}</td><td>${f}</td><td>${a}</td><td class="r">${w}</td><td><span class="tag ${e==="champion"?"":e==="rechazado"?"w":"g"}">${e}</span></td></tr>`));
+
+// Drift
+[["lag_1",.04,.62],["rolling_mean_3",.06,.48],["rolling_mean_12",.03,.71],["ewm",.05,.55],["lag_12",.11,.19],["momentum",.08,.33],["mes_sin",0,1],["region",.23,.02]]
+  .forEach(([v,p,k])=>$("drift").insertAdjacentHTML("beforeend",`<tr><td style="font-family:var(--mono)">${v}</td><td class="r">${p.toFixed(2)}</td><td class="r">${k.toFixed(2)}</td><td><span class="tag ${p>.2?"w":"g"}">${p>.2?"drift":"estable"}</span></td></tr>`));
+
+// Importancia
+[["lag_1",.31],["rolling_mean_3",.18],["lag_12",.13],["ewm",.11],["region",.08],["rolling_std_6",.06],["nivel_eess",.05],["mes_sin",.04]]
+  .forEach(([v,x])=>$("importance").insertAdjacentHTML("beforeend",`<div style="display:grid;grid-template-columns:130px 1fr 44px;gap:10px;align-items:center;font-size:12.5px"><span style="font-family:var(--mono)">${v}</span><div class="bar"><span style="width:${x/.31*100}%"></span></div><span style="text-align:right">${x.toFixed(2)}</span></div>`));
+
+$("region").innerHTML=`<option value="ALL">Todas las regiones</option>`+REGIONS.map(r=>`<option>${r}</option>`).join("");
+["region","nivel","horizon"].forEach(id=>$(id).addEventListener("change",draw));
+$("predict").addEventListener("click",predict);
+draw();
+</script>
+</body>
+</html>
