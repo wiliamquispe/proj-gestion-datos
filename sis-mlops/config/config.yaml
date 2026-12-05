@@ -1,0 +1,81 @@
+project: {name: sis-mlops, version: 0.1.0, random_state: 42}
+
+paths:
+  source: datasets/source
+  raw: datasets/raw
+  interim: datasets/interim
+  processed: datasets/processed
+  models: models
+  experiments: experiments
+  reports: reports
+  logs: logs
+
+data:
+  source: local                       # local | minio (override: SIS_DATA_SOURCE)
+  minio: {bucket: analitica-datos, prefix: silver/sis/}
+  local: {pattern: "**/*.parquet"}    # se ignoran _SUCCESS.json y otros
+  columns:
+    year_column: ano
+    month_column: mes                 # "01".."12": no hay columna de fecha
+    target_column: atenciones
+    group_columns: [region, nivel_eess]
+    categorical_columns: [region, nivel_eess]
+  ingestion: {select_columns: true, aggregate_on_read: true}   # ~75 M filas no caben en memoria
+  validation:
+    min_rows: 1000
+    min_months: 36
+    max_null_ratio: 0.05
+    max_duplicate_ratio: 0.01
+    allow_negative_target: false
+    fail_on_error: true
+
+preprocessing:
+  unknown_label: DESCONOCIDO
+  strip_accents: true                 # ÁNCASH / ANCASH
+  drop_duplicates: true
+  fill_missing_months: true
+  drop_incomplete_last_month: true
+  incomplete_month_ratio: 0.6         # < 60 % de la mediana = mes parcial
+  outliers: {method: iqr, factor: 3.0}
+
+features:
+  horizon: 1
+  lags: [1, 2, 3, 6, 12]
+  rolling_windows: [3, 6, 12]
+  ewm_alpha: 0.3
+  calendar_features: true
+  include_group_features: true
+  drop_warmup: true
+
+split: {validation_months: 6, test_months: 6, cv_folds: 3}
+
+model:
+  algorithm: xgboost                  # xgboost | random_forest
+  target_transform: none              # log1p probado: empeora el WAPE
+  early_stopping_rounds: 50
+  refit_on_full_data: true
+
+evaluation: {primary_metric: wape, promotion_tolerance: 0.0}
+
+mlflow:
+  enabled: true
+  required: false
+  experiment_name: sis-atenciones-forecast
+  registered_model_name: sis-xgb-atenciones
+  champion_alias: champion
+
+artifacts: {upload_to_minio: false, bucket: mlops-artifacts, prefix: sis-mlops/}
+
+inference:
+  default_horizon: 3
+  max_horizon: 12
+  exclude_values: {nivel_eess: ["0"]}   # se entrena con nivel 0 pero no se publica
+
+monitoring:
+  current_window_months: 6
+  psi_threshold: 0.2
+  ks_pvalue_threshold: 0.05
+  drift_share_threshold: 0.3
+  max_metric_degradation: 0.15
+
+api: {title: SIS MLOps API, host: 127.0.0.1, port: 8010}

@@ -1,0 +1,26 @@
+stages:
+  ingest:
+    cmd: python main.py ingest
+    deps: [src/sis_mlops/data/ingestion.py, datasets/source]
+    params: [config/config.yaml:data]
+    outs: [datasets/raw/atenciones_raw.parquet]
+  preprocess:
+    cmd: python main.py preprocess
+    deps: [src/sis_mlops/data/preprocessing.py, datasets/raw/atenciones_raw.parquet]
+    params: [config/config.yaml:preprocessing]
+    outs: [datasets/interim/atenciones_mensual.parquet]
+  features:
+    cmd: python main.py features
+    deps: [src/sis_mlops/features, datasets/interim/atenciones_mensual.parquet]
+    params: [config/config.yaml:features]
+    outs: [datasets/processed/features.parquet]
+  train:
+    cmd: python main.py train
+    deps: [src/sis_mlops/training, datasets/processed/features.parquet]
+    params: [config/config.yaml:model, config/config.yaml:split]
+    outs: [models/model.joblib]
+  evaluate:
+    cmd: python main.py evaluate
+    deps: [models/model.joblib]
+    metrics:
+      - reports/evaluation/evaluation_report.json: {cache: false}

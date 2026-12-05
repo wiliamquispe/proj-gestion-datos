@@ -1,0 +1,13 @@
+{
+  "info": {"name": "sis-mlops", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "variable": [{"key": "base_url", "value": "http://127.0.0.1:8010"}, {"key": "api_key", "value": ""}],
+  "item": [
+    {"name": "health", "request": {"method": "GET", "url": "{{base_url}}/health"}},
+    {"name": "model info", "request": {"method": "GET", "url": "{{base_url}}/model/info"}},
+    {"name": "predict", "request": {"method": "POST", "url": "{{base_url}}/predict",
+      "header": [{"key": "Content-Type", "value": "application/json"}],
+      "body": {"mode": "raw", "raw": "{\"horizon\": 3}"}}},
+    {"name": "reload", "request": {"method": "POST", "url": "{{base_url}}/model/reload",
+      "header": [{"key": "X-API-Key", "value": "{{api_key}}"}]}}
+  ]
+}
